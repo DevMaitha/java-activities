@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Best restaurant GUI vote</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<h1>Which restaurant app looks best?</h1>
+<p>Thirteen classmates built the Excellent Restaurant login and welcome screens. Names are hidden. Look at each pair, choose the one you like most, then press Submit. Your vote goes straight to your teacher, and the winner will be revealed in class.</p>
+</div></header>
+
+<div id="status"><div class="wrap"><span id="stTxt">Choose your favourite design, then press Submit.</span><button id="sub" disabled>Submit my vote</button></div></div>
+
+<main class="wrap"><div id="grid"></div></main>
+
+<div id="lb" hidden role="dialog" aria-modal="true" aria-label="Enlarged screen"><p id="lbCap"></p><img id="lbImg" alt=""><button id="lbX" aria-label="Close">×</button></div>
+
+<script src="config.js"></script>
+<script>
+{
+const N=13,ids=Array.from({length:N},(_,i)=>i+1);
+const $=i=>document.getElementById(i);
+const grid=$('grid');
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let token=store.get('guiVoteToken');
+if(!token){token=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)).replace(/[^A-Za-z0-9-]/g,'');store.set('guiVoteToken',token)}
+let pick=null,sent=Number(store.get('guiVoteSent'))||null,busy=false;
+const say=t=>{$('stTxt').textContent=t};
+
+const fig=(n,p,l)=>`<figure><img src="img/s${n}_${p}.png" alt="Student ${n} ${l} screen" tabindex="0" loading="lazy"><figcaption>${l} page</figcaption></figure>`;
+grid.innerHTML=ids.map(n=>`<article class="c" id="c${n}"><h2>Student ${n}</h2><div class="pair">${fig(n,'login','Login')}${fig(n,'welcome','Welcome')}</div><button class="vb" data-v="${n}">Choose Student ${n}</button></article>`).join('');
+
+function paint(){
+  const cur=sent??pick;
+  for(const n of ids){
+    const c=$('c'+n),b=c.querySelector('.vb');
+    c.classList.toggle('mine',cur===n);c.classList.toggle('locked',sent!==null);
+    b.textContent=sent===n?'Your vote ✓':pick===n?'Chosen':'Choose Student '+n;
+    b.disabled=busy||sent!==null;
+  }
+  $('sub').hidden=sent!==null;$('sub').disabled=!pick||busy;
+  if(sent!==null)say(`Thank you! Your vote for Student ${sent} has been sent to your teacher.`);
+  else if(!busy)say(pick?`You chose Student ${pick}. Press Submit to send your vote.`:'Choose your favourite design, then press Submit.');
+}
+
+grid.addEventListener('click',e=>{const b=e.target.closest('.vb');if(!b||sent!==null||busy)return;pick=+b.dataset.v;paint()});
+
+$('sub').addEventListener('click',async()=>{
+  if(!pick||busy||sent!==null)return;
+  const url=window.VOTE_SERVER;
+  if(!url||!/^https:\/\/script\.google\.com\//.test(url)){say('Voting is not open yet. Please tell your teacher.');return}
+  busy=true;paint();say('Sending your vote…');
+  const body=JSON.stringify({choice:pick,token});
+  let ok=false;
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body});
+    const d=await r.json();ok=!!d.ok;
+  }catch(err){
+    /* some networks block reading the reply; send again without reading it */
+    try{await fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body});ok=true}catch(e2){ok=false}
+  }
+  busy=false;
+  if(ok){sent=pick;store.set('guiVoteSent',String(pick))}
+  paint();
+  if(!ok)say('Your vote could not be sent. Check your internet connection and press Submit again.');
+});
+
+const open=img=>{$('lbImg').src=img.src;$('lbCap').textContent=img.alt;$('lb').hidden=false;$('lbX').focus()};
+const close=()=>{$('lb').hidden=true};
+document.addEventListener('click',e=>{const i=e.target.closest('figure img');if(i)open(i)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Enter'&&e.target.matches&&e.target.matches('figure img'))open(e.target)});
+$('lbX').addEventListener('click',close);$('lb').addEventListener('click',e=>{if(e.target.id==='lb')close()});
+paint();
+}
+</script>
+</body>
+</html>

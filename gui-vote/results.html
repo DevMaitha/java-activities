@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>GUI vote results</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<h1>And the best restaurant app is…</h1>
+<p>Results of the class vote on the Excellent Restaurant login and welcome screens.</p>
+</div></header>
+
+<form id="gate">
+<label for="key"><b>Teacher password</b></label>
+<input id="key" type="password" autocomplete="current-password" required>
+<button class="btn" type="submit">Open results</button>
+<p id="err" role="alert"></p>
+</form>
+
+<section id="res" class="wrap" hidden>
+<div id="rv"><button class="btn" id="reveal">Reveal results</button><button class="btn alt" id="refresh">Refresh count</button><span id="cnt"></span></div>
+<div id="win" class="hide"></div>
+<div id="bars" class="hide"></div>
+</section>
+
+<div id="lb" hidden role="dialog" aria-modal="true" aria-label="Enlarged screen"><p id="lbCap"></p><img id="lbImg" alt=""><button id="lbX" aria-label="Close">×</button></div>
+
+<script src="config.js"></script>
+<script>
+{
+const N=13,ids=Array.from({length:N},(_,i)=>i+1);
+const $=i=>document.getElementById(i);
+let key='',data=null,shown=false;
+
+async function load(){
+  const url=window.VOTE_SERVER;
+  if(!url||!/^https:\/\/script\.google\.com\//.test(url))throw new Error('The vote server address is missing from config.js.');
+  const r=await fetch(url+'?action=results&key='+encodeURIComponent(key));
+  const d=await r.json();
+  if(!d.ok)throw new Error(d.error==='wrong password'?'Wrong password.':'Could not load the results.');
+  return d;
+}
+
+$('gate').addEventListener('submit',async e=>{
+  e.preventDefault();key=$('key').value;$('err').textContent='Checking…';
+  try{data=await load();$('gate').hidden=true;$('res').hidden=false;$('key').value='';draw()}
+  catch(err){$('err').textContent=err.message}
+});
+$('reveal').addEventListener('click',()=>{shown=!shown;draw()});
+$('refresh').addEventListener('click',async()=>{try{data=await load();draw()}catch(err){$('cnt').textContent=err.message}});
+
+const fig=(n,p,l)=>`<figure><img src="img/s${n}_${p}.png" alt="Student ${n} ${l} screen" tabindex="0"><figcaption style="color:#cfe0d6">${l} page</figcaption></figure>`;
+
+function draw(){
+  const cnt={};ids.forEach(n=>cnt[n]=Number(data.counts[n])||0);
+  const total=ids.reduce((a,n)=>a+cnt[n],0);
+  $('cnt').textContent=`${total} vote${total===1?'':'s'} received`;
+  $('reveal').textContent=shown?'Hide results':'Reveal results';
+  $('win').classList.toggle('hide',!shown);$('bars').classList.toggle('hide',!shown);
+  const rows=ids.slice().sort((a,b)=>cnt[b]-cnt[a]||a-b);
+  const max=cnt[rows[0]];
+  const tops=max?rows.filter(n=>cnt[n]===max):[];
+  $('bars').innerHTML=rows.map(n=>`<div class="r${tops.includes(n)?' top':''}"><b>Student ${n}</b><div class="t"><i style="width:${max?cnt[n]/max*100:0}%"></i></div><span class="n">${cnt[n]}</span></div>`).join('');
+  if(!tops.length){$('win').innerHTML='<div><span class="k">No votes yet</span><h2>Waiting for votes</h2></div><div></div>';return}
+  const n=tops[0];
+  $('win').innerHTML=`<div><span class="k">${tops.length>1?'Tied for first place':'The winner is'}</span><h2>${tops.map(t=>'Student '+t).join(' &amp; ')}</h2><p>${max} vote${max>1?'s':''} out of ${total}</p></div><div class="pair">${fig(n,'login','Login')}${fig(n,'welcome','Welcome')}</div>`;
+}
+
+const open=img=>{$('lbImg').src=img.src;$('lbCap').textContent=img.alt;$('lb').hidden=false;$('lbX').focus()};
+const close=()=>{$('lb').hidden=true};
+document.addEventListener('click',e=>{const i=e.target.closest('figure img');if(i)open(i)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+$('lbX').addEventListener('click',close);$('lb').addEventListener('click',e=>{if(e.target.id==='lb')close()});
+}
+</script>
+</body>
+</html>
